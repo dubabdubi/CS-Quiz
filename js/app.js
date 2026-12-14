@@ -1,178 +1,198 @@
-// 퀴즈 화면 그리기와 채점
-const $ = s => document.querySelector(s);
-const PARTS = { all: '전체', mc: '객관식', short: '단답형', jb: '족보 유형', lec: '강의 설명', wrong: '틀린 문제' };
-const GUIDE = {
-  all: '객관식은 보기를 누르면 바로 채점됩니다. 단답형은 영어로 쓰고 Enter 또는 [확인]. 대소문자·띄어쓰기·하이픈은 무시합니다.',
-  mc: '4지선다입니다. 보기 순서는 [새로 섞기]를 누를 때마다 바뀝니다.',
-  short: '시험에 약 5문제 나오는 단답형입니다. 영어 용어로 쓰세요. 대소문자·띄어쓰기는 무시합니다.',
-  jb: '선배들 후기에 나온 문제 유형만 모았습니다. PPT 에 없고 강의에서 말로만 나온 내용도 있습니다.',
-  lec: '강의 녹음에서 교수님이 말로만 설명한 내용입니다 (PPT 에는 없음). 지금은 Ch6, Ch7, Ch8, Ch9(앞부분) 강의가 들어 있습니다.',
-  wrong: '틀린 문제만 모았습니다. [초기화]를 누르면 다시 풀 수 있습니다.',
-  exam: '실제 시험처럼 객관식 25문제 + 단답형 5문제를 전 범위에서 뽑았습니다. [새 모의고사]로 다시 뽑을 수 있습니다.',
-};
-const EXAM = { mc: 25, short: 5 };
+// 한 문제씩 푸는 게임 화면. 문제는 data/ch*.js 의 window.QUIZ 에 있다.
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const shuf = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 
-// 저장소를 못 쓰는 환경에서도 동작하도록
-const ls = {
-  get: (k, s = localStorage) => { try { return s.getItem(k); } catch (e) { return null; } },
-  set: (k, v, s = localStorage) => { try { s.setItem(k, v); } catch (e) { /* 저장 불가 */ } },
-};
-const KEY = 'csquiz';
-const store = JSON.parse(ls.get(KEY) || '{}');
-const save = () => ls.set(KEY, JSON.stringify(store));
-const rec = id => (store[id] = store[id] || {});
-const norm = s => String(s).toLowerCase().replace(/[\s_\-·.,()'"/]/g, '');
-const same = (v, answers) => answers.some(a => norm(a) === norm(v));
-
+// 모든 문제에 장 이름(ch)을 붙여서 한 줄로 모은다
 const ALL = [];
-for (const c of QUIZ) for (const q of c.qs) { q.ch = c.short; ALL.push(q); }
+for (const c of window.QUIZ) for (const q of c.qs) ALL.push(Object.assign({ ch: c.short }, q));
+const BY_ID = {};
+for (const q of ALL) BY_ID[q.id] = q;
 
-let lec = ls.get(KEY + '-lec') || QUIZ[0].id;
-if (lec !== 'exam' && !QUIZ.some(x => x.id === lec)) lec = QUIZ[0].id;
-let part = ls.get(KEY + '-part') || 'all';
-let seed = +(ls.get(KEY + '-seed') || Date.now() % 100000);
-ls.set(KEY + '-seed', seed);
-let resetArmed = false;
-
-// 같은 seed 면 같은 순서로 섞이게
-function shuffled(arr, s) {
-  const a = arr.slice();
-  for (let i = a.length - 1; i > 0; i--) {
-    s = (s * 9301 + 49297) % 233280;
-    const j = Math.floor((s / 233280) * (i + 1));
-    [a[i], a[j]] = [a[j], a[i]];
-  }
-  return a;
+const MC = ALL.filter(q => q.t === 'mc'), SHORT = ALL.filter(q => q.t === 'short');
+const STAGES = [
+  ['mock', '실전 모의고사', '전 범위에서 객관식 25 + 영어 단답형 5, 매번 새로 뽑아요', () => shuf(MC).slice(0, 25).concat(shuf(SHORT).slice(0, 5))],
+];
+for (const c of window.QUIZ) {
+  const nm = c.qs.filter(q => q.t === 'mc').length, ns = c.qs.length - nm;
+  STAGES.push([c.id, c.title, `객관식 ${nm} · 단답형 ${ns}`, () => shuf(ALL.filter(q => q.ch === c.short))]);
 }
-function hash(str) { let h = 7; for (const ch of str) h = (h * 31 + ch.charCodeAt(0)) % 100000; return h; }
-// 보기 순서: 화면 위치 → 원래 번호
-function order(q) { return shuffled(q.o.map((_, i) => i), (hash(q.id) + seed) % 233280); }
+STAGES.push(['jb', '기출 유형', '지난 시험 후기에 나온 문제만 모았어요', () => shuf(ALL.filter(q => q.jb))]);
+STAGES.push(['lec', '강의 설명', '강의 녹음에서 교수님이 말로만 설명한 내용 (PPT 에는 없음)', () => shuf(ALL.filter(q => q.lec))]);
+STAGES.push(['short', '영어 단답형', '시험에 5개쯤 나오는 영어 단답형만', () => shuf(SHORT)]);
+const stageOf = id => STAGES.find(s => s[0] === id);
 
-function questions() {
-  if (lec === 'exam') {
-    const mc = shuffled(ALL.filter(q => q.t === 'mc'), seed).slice(0, EXAM.mc);
-    const sh = shuffled(ALL.filter(q => q.t === 'short'), seed + 1).slice(0, EXAM.short);
-    return mc.concat(sh);
-  }
-  const qs = QUIZ.find(x => x.id === lec).qs;
-  if (part === 'mc' || part === 'short') return qs.filter(q => q.t === part);
-  if (part === 'jb') return qs.filter(q => q.jb);
-  if (part === 'lec') return qs.filter(q => q.lec);
-  if (part === 'wrong') return qs.filter(q => (store[q.id] || {}).r === 'no');
-  return qs;
-}
+const KEY = 'cs-final-game-v1';
+let save = { best: {}, wrong: [] };
+try { Object.assign(save, JSON.parse(localStorage.getItem(KEY)) || {}); } catch (e) { }
+save.wrong = save.wrong.filter(id => BY_ID[id]);
+const store = () => { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch (e) { } };
 
-/* ---------- 탭 ---------- */
-function tabs() {
-  const list = QUIZ.map(x => [x.id, x.title]).concat([['exam', '실전 모의고사']]);
-  $('#lecTabs').innerHTML = list.map(([id, t]) => `<button data-lec="${id}" class="${id === lec ? 'on' : ''}">${t}</button>`).join('');
-  $('#partTabs').innerHTML = lec === 'exam' ? '' :
-    Object.entries(PARTS).map(([k, v]) => `<button data-part="${k}" class="${k === part ? 'on' : ''}">${v}</button>`).join('');
-  $('#partTabs').hidden = lec === 'exam';
-  $('#shuffle').hidden = false;
-  $('#shuffle').textContent = lec === 'exam' ? '새 모의고사' : '보기 새로 섞기';
-  $('#guide').textContent = GUIDE[lec === 'exam' ? 'exam' : part];
+const GM = document.getElementById('p-game');
+let st = null;
+
+// 단답형 채점: 대소문자·공백·기호 무시
+const norm = s => String(s).toLowerCase().replace(/[\s_\-·.,()'"/]/g, '');
+
+function home() {
+  st = null;
+  GM.innerHTML = `<div class="stats"><span><b>${ALL.length}</b>문제</span><span><b>${Object.keys(save.best).length}</b>/${STAGES.length} 스테이지 기록</span><span><b>${save.wrong.length}</b>오답노트</span></div>
+  <div class="grid">${STAGES.map(([id, nm, d, make], i) => {
+    const b = save.best[id];
+    const n = id === 'mock' ? 30 : make().length;
+    return `<button class="stage${id === 'mock' ? ' boss' : ''}" data-s="${id}"><span class="n">${id === 'mock' ? 'FINAL' : 'STAGE ' + i} · ${n}문제</span><h3>${esc(nm)}</h3><span>${d}</span><span class="best"><span>${b ? `최고 ${b.right}/${b.n} 정답` : '아직 기록 없음'}</span><span class="rk">${b ? b.rank : '–'}</span></span></button>`;
+  }).join('')}</div>
+  <p class="sub">객관식은 숫자 1~4 키로도 고를 수 있어요. 단답형은 영어로 쓰고 Enter (대소문자·띄어쓰기는 안 봐요). 보기 순서는 매번 바뀌어요.</p>`;
 }
 
-function score() {
-  const qs = questions();
-  let done = 0, ok = 0;
-  for (const q of qs) { const r = store[q.id]; if (r && r.r) { done++; if (r.r === 'ok') ok++; } }
-  const pct = done ? Math.round((ok / done) * 100) : 0;
-  $('#score').textContent = `${done}/${qs.length} 풀이 · 맞음 ${ok} (${pct}%)`;
+function start(id, list) {
+  const name = id === 'retry' ? '오답 다시 풀기' : stageOf(id)[1];
+  st = { id, name, qs: list || stageOf(id)[3](), i: 0, score: 0, combo: 0, max: 0, right: 0, wrong: [], done: false, order: [] };
+  show();
 }
 
-/* ---------- 카드 HTML ---------- */
-function body(q) {
-  const r = store[q.id] || {};
+function tags(q) {
+  let t = `<span class="qtag">${q.ch}</span><span class="qtag ghost">${esc(q.src)}</span>`;
+  if (q.jb) t += '<span class="qtag jb">기출</span>';
+  if (q.lec) t += '<span class="qtag lec">강의 설명</span>';
+  if (q.t === 'short') t += '<span class="qtag ghost">단답형</span>';
+  return t;
+}
+
+function show() {
+  const q = st.qs[st.i];
+  st.done = false;
+  let body;
   if (q.t === 'mc') {
-    return `<div class="opts">${order(q).map((oi, k) => {
-      let cls = '';
-      if (r.r) { if (oi === q.a) cls = 'right'; else if (oi === r.v) cls = 'wrong'; }
-      return `<button class="btn ${cls}" data-act="pick" data-v="${oi}" ${r.r ? 'disabled' : ''}>${'①②③④⑤'[k]} ${q.o[oi]}</button>`;
-    }).join('')}</div>`;
+    st.order = shuf(q.o.map((_, k) => k));
+    body = `<div class="opts">${st.order.map((k, n) => `<button class="opt" data-k="${k}"><kbd>${n + 1}</kbd><span>${esc(q.o[k])}</span></button>`).join('')}</div>`;
+  } else {
+    body = `<input class="in" id="ans" autocomplete="off" spellcheck="false" autocapitalize="off" placeholder="영어로 쓰고 Enter">
+    <div class="row"><button class="btn" id="grade">채점</button><button class="btn ghost sm" id="give">모르겠다 · 답 보기</button></div>`;
   }
-  const cls = r.r ? (r.r === 'ok' ? 'right' : 'wrong') : '';
-  return `<div class="row"><input type="text" class="${cls}" value="${(r.v || '').replace(/"/g, '&quot;')}" placeholder="영어로 답" ${r.r ? 'disabled' : ''}>
-    <button class="btn main" data-act="check" ${r.r ? 'disabled' : ''}>확인</button>
-    ${r.r ? '' : '<button class="btn ghost" data-act="giveup">모르겠음</button>'}</div>`;
+  GM.innerHTML = `<div class="hud"><span><b>${st.score}</b>점</span><span>콤보 <b>${st.combo}</b></span><span class="sub">${esc(st.name)} · ${st.i + 1}/${st.qs.length}</span><span class="quit"><button class="btn ghost sm" id="home">그만하기</button></span></div>
+  <div class="bar"><i style="width:${st.i / st.qs.length * 100}%"></i></div>
+  <div class="box" id="card"><div class="tags">${tags(q)}</div><p class="q">${esc(q.q)}</p>${body}<div class="fb" id="fb"></div></div>`;
+  const f = document.getElementById('ans');
+  if (f) f.focus({ preventScroll: true });
 }
 
-function feedback(q) {
-  const r = store[q.id];
-  if (!r || !r.r) return '';
-  const ans = q.t === 'mc' ? q.o[q.a] : q.a[0];
-  const head = r.r === 'ok' ? '<b class="ok">정답</b>' : `<b class="no">오답</b> · 정답: ${ans}`;
-  return `<div class="exp">${head}${q.e ? `<div>${q.e}</div>` : ''}</div>`;
+function pickOpt(k) {
+  if (!st || st.done) return;
+  const q = st.qs[st.i];
+  GM.querySelectorAll('.opt').forEach(b => {
+    b.disabled = true;
+    const v = +b.dataset.k;
+    b.classList.add(v === q.a ? 'right' : v === k ? 'wrong' : 'dim');
+  });
+  finish(k === q.a);
 }
 
-function card(q, n) {
-  const r = store[q.id] || {};
-  const tags = [lec === 'exam' ? q.ch : '', q.src || '', q.jb ? '족보 유형' : '', q.lec ? '강의 설명' : '', q.t === 'short' ? '단답형' : '']
-    .filter(Boolean).map(t => `<span class="tag ${t === '족보 유형' ? 'jb' : t === '강의 설명' ? 'lec' : ''}">${t}</span>`).join('');
-  return `<article class="card ${r.r || ''}" data-id="${q.id}">
-    <div class="qhead"><span class="qnum">${n}.</span>${tags}</div>
-    <div class="q">${q.q}</div>${body(q)}${feedback(q)}</article>`;
+function gradeShort(give) {
+  if (!st || st.done) return;
+  const q = st.qs[st.i], el = document.getElementById('ans');
+  const ok = !give && el.value.trim() !== '' && q.a.some(a => norm(a) === norm(el.value));
+  el.disabled = true;
+  el.classList.add(ok ? 'ok' : 'no');
+  GM.querySelectorAll('#grade,#give').forEach(b => b.disabled = true);
+  finish(ok);
 }
 
-function render() {
-  tabs();
-  const qs = questions();
-  $('#list').innerHTML = qs.length ? qs.map((q, i) => card(q, i + 1)).join('') :
-    `<p class="empty">${part === 'wrong' ? '틀린 문제가 없습니다.' : '문제가 없습니다.'}</p>`;
-  score();
+function answerText(q) {
+  return q.t === 'mc' ? esc(q.o[q.a]) : esc(q.a.join(' / '));
 }
 
-function rerenderCard(el, q) {
-  const n = el.querySelector('.qnum').textContent.replace('.', '');
-  el.outerHTML = card(q, n);
-  score();
+function finish(ok) {
+  st.done = true;
+  const q = st.qs[st.i];
+  if (ok) {
+    st.combo++; st.max = Math.max(st.max, st.combo); st.right++;
+    st.score += 100 + Math.min(st.combo - 1, 9) * 20;
+    save.wrong = save.wrong.filter(id => id !== q.id);
+  } else {
+    st.combo = 0; st.wrong.push(q);
+    if (!save.wrong.includes(q.id)) save.wrong.unshift(q.id);
+  }
+  store();
+  const hb = GM.querySelectorAll('.hud b');
+  hb[0].textContent = st.score; hb[1].textContent = st.combo;
+  const card = document.getElementById('card');
+  card.classList.remove('shake', 'pop'); void card.offsetWidth; card.classList.add(ok ? 'pop' : 'shake');
+  const last = st.i === st.qs.length - 1, fb = document.getElementById('fb');
+  fb.innerHTML = `<span class="stamp ${ok ? 'ok' : 'no'}">${ok ? '정답!' : '땡!'}</span>${ok && st.combo > 1 ? `<span class="combo">${st.combo} COMBO</span>` : ''}
+   ${!ok ? `<p class="right-ans">정답: <b>${answerText(q)}</b></p>` : ''}
+   <div class="why">${esc(q.e || '')}</div>
+   <div class="row"><button class="btn" id="next">${last ? '결과 보기' : '다음 문제'} ↵</button></div>`;
+  fb.classList.add('on');
+  document.getElementById('next').focus({ preventScroll: true });
+  fb.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' });
 }
 
-/* ---------- 이벤트 ---------- */
-const find = id => ALL.find(q => q.id === id);
-
-function check(el, q) {
-  const v = el.querySelector('input[type=text]').value.trim();
-  if (!v) return;
-  const r = rec(q.id);
-  r.v = v; r.r = same(v, q.a) ? 'ok' : 'no';
-  save(); rerenderCard(el, q);
+function next() {
+  if (!st || !st.done) return;
+  if (st.i === st.qs.length - 1) return result();
+  st.i++; show(); window.scrollTo(0, 0);
 }
 
+function result() {
+  const n = st.qs.length, pct = Math.round(st.right / n * 100);
+  const rank = pct >= 90 ? 'S' : pct >= 75 ? 'A' : pct >= 60 ? 'B' : 'C';
+  if (stageOf(st.id)) {
+    const b = save.best[st.id];
+    if (!b || st.right / n > b.right / b.n) save.best[st.id] = { right: st.right, n, rank };
+  }
+  store();
+  GM.innerHTML = `<div class="box res"><p class="rank">${rank}</p><div><h2 class="h2" style="margin:0 0 6px">${esc(st.name)} 결과</h2>
+   <p>정답 ${st.right}/${n} (${pct}%) · 점수 ${st.score} · 최대 콤보 ${st.max}</p>
+   <div class="row">${st.id !== 'retry' ? `<button class="btn" data-s="${st.id}">다시 풀기</button>` : ''}${st.wrong.length ? '<button class="btn ghost" id="redo">이번 오답만 다시</button>' : ''}<button class="btn ghost" id="home">처음으로</button></div></div></div>
+   ${st.wrong.length ? `<h2 class="h2">이번에 틀린 문제</h2><ul class="wl">${st.wrong.map(wli).join('')}</ul>` : ''}`;
+}
+
+const wli = q => `<li><div class="tags">${tags(q)}</div><div class="qq">${esc(q.q)}</div><div class="aa">정답: <b>${answerText(q)}</b></div><div class="why">${esc(q.e || '')}</div></li>`;
+
+function wrongs() {
+  const W = document.getElementById('p-wrongs');
+  W.innerHTML = save.wrong.length
+    ? `<div class="row" style="margin:0 0 14px"><button class="btn" id="wplay">오답 ${save.wrong.length}문제 다시 풀기</button><button class="btn ghost sm" id="wclear">비우기</button></div><ul class="wl">${save.wrong.map(id => wli(BY_ID[id])).join('')}</ul>`
+    : '<div class="box"><h2 class="h2" style="margin:0">오답노트가 비어 있어요</h2><p class="sub">틀린 문제가 정답·해설과 함께 여기 모이고, 다시 맞히면 빠져요.</p></div>';
+}
+
+function tab(p) {
+  document.querySelectorAll('.tab').forEach(t => t.setAttribute('aria-selected', t.dataset.p === p));
+  document.querySelectorAll('.panel').forEach(x => x.classList.toggle('on', x.id === 'p-' + p));
+  if (p === 'wrongs') wrongs();
+  if (p === 'game' && !st) home();
+}
+
+let clearArmed = false;
 document.addEventListener('click', e => {
   const t = e.target.closest('button');
   if (!t) return;
-  if (t.dataset.lec) { lec = t.dataset.lec; ls.set(KEY + '-lec', lec); window.scrollTo(0, 0); return render(); }
-  if (t.dataset.part) { part = t.dataset.part; ls.set(KEY + '-part', part); return render(); }
-  if (t.id === 'shuffle') {
-    seed = Date.now() % 100000; ls.set(KEY + '-seed', seed);
-    if (lec === 'exam') questions().forEach(q => delete store[q.id]);
-    save(); return render();
+  if (t.classList.contains('tab')) return tab(t.dataset.p);
+  if (t.dataset.s) return start(t.dataset.s);
+  if (t.classList.contains('opt')) return pickOpt(+t.dataset.k);
+  if (t.id === 'grade' || t.id === 'give') return gradeShort(t.id === 'give');
+  if (t.id === 'next') return next();
+  if (t.id === 'home') return home();
+  if (t.id === 'redo') return start('retry', shuf(st.wrong));
+  if (t.id === 'wplay') { tab('game'); return start('retry', shuf(save.wrong.map(id => BY_ID[id]))); }
+  if (t.id === 'wclear') {
+    if (!clearArmed) { clearArmed = true; t.textContent = '한 번 더 누르면 비워져요'; return; }
+    clearArmed = false; save.wrong = []; store(); return wrongs();
   }
-  if (t.id === 'reset') {
-    // 확인창(confirm)이 막힌 환경이 있어 두 번 누르기로 확인
-    if (!resetArmed) {
-      resetArmed = true; t.textContent = '한 번 더 누르면 초기화';
-      setTimeout(() => { resetArmed = false; t.textContent = '초기화'; }, 3000);
-      return;
-    }
-    resetArmed = false; t.textContent = '초기화';
-    questions().forEach(q => delete store[q.id]);
-    save(); return render();
-  }
-  const el = t.closest('.card');
-  if (!el || !t.dataset.act) return;
-  const q = find(el.dataset.id), r = rec(q.id);
-  if (t.dataset.act === 'pick') { r.v = +t.dataset.v; r.r = r.v === q.a ? 'ok' : 'no'; save(); rerenderCard(el, q); }
-  else if (t.dataset.act === 'check') check(el, q);
-  else if (t.dataset.act === 'giveup') { r.v = ''; r.r = 'no'; save(); rerenderCard(el, q); }
 });
 
 document.addEventListener('keydown', e => {
-  if (e.key !== 'Enter' || e.target.type !== 'text') return;
-  const el = e.target.closest('.card');
-  check(el, find(el.dataset.id));
+  if (!st || !GM.classList.contains('on') || e.ctrlKey || e.altKey || e.metaKey) return;
+  const q = st.qs[st.i];
+  if (st.done) {
+    if (e.key === 'Enter' && document.activeElement.id !== 'next') { e.preventDefault(); next(); }
+    return;
+  }
+  if (q.t === 'short' && e.key === 'Enter' && document.activeElement.id === 'ans') { e.preventDefault(); gradeShort(false); }
+  if (q.t === 'mc') {
+    const n = +e.key;
+    if (n >= 1 && n <= 4) pickOpt(st.order[n - 1]);
+  }
 });
 
-render();
+home();
