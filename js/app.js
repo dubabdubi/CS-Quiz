@@ -51,7 +51,9 @@ function start(id, list) {
 }
 
 function tags(q) {
-  let t = `<span class="qtag">${q.ch}</span><span class="qtag ghost">${esc(q.src)}</span>`;
+  // 강의 녹음 시간(예: "강의 29:02")은 보여 주지 않고, PPT 쪽수만 보여 준다
+  let t = `<span class="qtag">${q.ch}</span>`;
+  if (/^p\d/.test(q.src)) t += `<span class="qtag ghost">${esc(q.src)}</span>`;
   if (q.jb) t += '<span class="qtag jb">기출</span>';
   if (q.lec) t += '<span class="qtag lec">강의 설명</span>';
   if (q.t === 'short') t += '<span class="qtag ghost">단답형</span>';
