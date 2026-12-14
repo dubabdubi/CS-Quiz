@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>사이버보안입문 기말 퀴즈</title>
+  <meta name="claude:search" content="사이버보안입문 기말고사 대비 퀴즈 사이트. Ch6 Supply chain attacks 부터 Ch7·8 Data Life Cycle & Data Security, Ch9 Network Security Essentials, Ch10 Cybersecurity Trends 까지 4지선다 객관식과 영어 단답형, 실전 모의고사가 있습니다.">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="top">
+    <div class="wrap">
+      <h1>사이버보안입문 기말 퀴즈 <span>Ch6 Supply chain~ · Ch7–8 Data Security · Ch9 Network · Ch10 Trends</span></h1>
+      <nav id="lecTabs" class="tabs"></nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <div class="bar">
+      <nav id="partTabs" class="seg"></nav>
+      <div class="bar-right">
+        <span id="score" class="score"></span>
+        <button id="shuffle" class="btn ghost" hidden>새 모의고사</button>
+        <button id="reset" class="btn ghost">초기화</button>
+      </div>
+    </div>
+    <p id="guide" class="guide"></p>
+    <section id="list"></section>
+  </main>
+
+  <script src="data/ch6.js"></script>
+  <script src="data/ch7.js"></script>
+  <script src="data/ch8.js"></script>
+  <script src="data/ch9.js"></script>
+  <script src="data/ch10.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

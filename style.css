@@ -1,0 +1,100 @@
+:root {
+  --bg: #fafafa;
+  --card: #fff;
+  --line: #e4e4e7;
+  --text: #18181b;
+  --sub: #71717a;
+  --accent: #18181b;
+  --ok: #15803d;
+  --no: #b91c1c;
+  --jb: #c2410c;
+  --soft: #f4f4f5;
+  --r: 10px;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 15px/1.6 "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+.wrap { max-width: 860px; margin: 0 auto; padding: 0 20px; }
+
+/* 상단 */
+.top { background: var(--card); border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 5; }
+h1 { font-size: 18px; margin: 0; padding: 16px 0 10px; letter-spacing: -.01em; }
+h1 span { display: block; font-size: 12px; font-weight: 400; color: var(--sub); }
+
+.tabs { display: flex; gap: 4px; overflow-x: auto; }
+.tabs button {
+  border: 0; background: none; padding: 10px 14px; font: inherit; color: var(--sub);
+  border-bottom: 2px solid transparent; cursor: pointer; white-space: nowrap;
+}
+.tabs button.on { color: var(--text); border-color: var(--accent); font-weight: 600; }
+
+/* 파트 선택 줄 */
+.bar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; margin: 20px 0 6px; }
+.bar-right { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-left: auto; }
+.seg { display: inline-flex; background: var(--soft); border-radius: 8px; padding: 3px; }
+.seg[hidden] { display: none; }
+.seg button { border: 0; background: none; padding: 6px 14px; border-radius: 6px; font: inherit; font-size: 14px; color: var(--sub); cursor: pointer; }
+.seg button.on { background: var(--card); color: var(--text); font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+.score { font-size: 13px; color: var(--sub); font-variant-numeric: tabular-nums; }
+.guide { color: var(--sub); font-size: 13px; margin: 0 0 16px; }
+
+/* 버튼 */
+.btn {
+  border: 1px solid var(--line); background: var(--card); color: var(--text);
+  padding: 6px 12px; border-radius: 7px; font: inherit; font-size: 13px; cursor: pointer; white-space: nowrap;
+  transition: background .15s, border-color .15s, transform .1s;
+}
+.btn:hover { background: var(--soft); }
+.btn:active { transform: scale(.97); }
+.btn.main { background: var(--accent); color: #fff; border-color: var(--accent); }
+.btn.main:hover { opacity: .9; }
+.btn.ghost { background: none; }
+.btn[disabled] { cursor: default; }
+.btn.main[disabled] { opacity: .4; }
+
+/* 문제 카드 */
+.card { background: var(--card); border: 1px solid var(--line); border-radius: var(--r); padding: 18px 20px; margin-bottom: 14px; }
+.card.ok { border-left: 3px solid var(--ok); }
+.card.no { border-left: 3px solid var(--no); }
+.qhead { display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; margin-bottom: 8px; }
+.qnum { font-weight: 700; font-variant-numeric: tabular-nums; margin-right: 2px; }
+.tag { font-size: 11px; color: var(--sub); border: 1px solid var(--line); border-radius: 99px; padding: 0 8px; }
+.tag.jb { color: var(--jb); border-color: #fdba74; }
+.q { margin: 0 0 12px; white-space: pre-line; }
+
+.row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.opts { display: grid; gap: 6px; }
+.opts .btn { text-align: left; padding: 9px 12px; white-space: normal; font-size: 14px; }
+.opts .btn[disabled] { color: var(--sub); }
+.opts .btn.right { border-color: var(--ok); color: var(--ok); background: #f0fdf4; }
+.opts .btn.wrong { border-color: var(--no); color: var(--no); background: #fef2f2; }
+
+input[type=text] {
+  font: inherit; border: 1px solid var(--line); border-radius: 7px; padding: 7px 10px; background: var(--card); color: var(--text);
+  flex: 1; min-width: 180px; max-width: 360px;
+}
+input[type=text]:focus { outline: none; border-color: var(--accent); }
+input.right { border-color: var(--ok); color: var(--ok); }
+input.wrong { border-color: var(--no); color: var(--no); }
+
+/* 해설 */
+.exp { margin-top: 12px; padding: 12px 14px; background: var(--soft); border-radius: 8px; font-size: 14px; }
+.exp b.ok { color: var(--ok); }
+.exp b.no { color: var(--no); }
+
+.empty { color: var(--sub); text-align: center; padding: 40px 0; }
+
+@media (max-width: 600px) {
+  .wrap { padding: 0 12px; }
+  .card { padding: 14px; }
+}
+.tag.lec { color: #1d4ed8; border-color: #93c5fd; }
+.seg { flex-wrap: wrap; }
