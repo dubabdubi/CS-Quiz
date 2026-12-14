@@ -1,6 +1,6 @@
 /* 알고리즘 기말 게임과 같은 계열: 한 문제씩 푸는 카드 */
 :root{color-scheme:light;
---bg:light-dark(#eef1f5,#181b20);--ink:light-dark(#1f2733,#e6e9ee);--card:light-dark(#ffffff,#22262d);--line:light-dark(#cfd6df,#3a404a);
+--bg:#ffffff;--ink:light-dark(#1f2733,#e6e9ee);--card:light-dark(#ffffff,#22262d);--line:light-dark(#cfd6df,#3a404a);
 --sub:light-dark(#66707e,#9aa3b0);--code:light-dark(#f7f8fa,#1c2026);--codeink:light-dark(#1f2733,#e6e9ee);--soft:light-dark(#eef2f7,#2c313a);
 --ok:#2f8f73;--no:#d14b5a;--hi:light-dark(#3d5a80,#8fb0d6);--hiink:light-dark(#ffffff,#14181d);--sh:light-dark(rgba(31,39,51,.08),rgba(0,0,0,.35))}
 *{box-sizing:border-box;min-width:0}
